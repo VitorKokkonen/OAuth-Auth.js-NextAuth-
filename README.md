@@ -1,36 +1,65 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# sysauth — OAuth com Provedor Real (Auth.js / NextAuth)
 
-## Getting Started
+Objetivo: autenticar usando um provedor (GitHub ou Google) sem lidar com senha local. O provedor **não entrega a senha**; ele entrega um fluxo OAuth (authorization code) que vira tokens/profile e, a partir disso, criamos/atualizamos o usuário local.
 
-First, run the development server:
+## 1) Configurar o provedor (GitHub OU Google)
+
+### GitHub
+
+1. Crie um OAuth App (Developer settings → OAuth Apps).
+2. Configure:
+	- **Homepage URL**: `http://localhost:3000`
+	- **Authorization callback URL**: `http://localhost:3000/api/auth/callback/github`
+3. Copie **Client ID** e gere **Client Secret**.
+
+### Google
+
+1. Crie um OAuth Client (Google Cloud Console → APIs & Services → Credentials).
+2. Configure em “Authorized redirect URIs”:
+	- `http://localhost:3000/api/auth/callback/google`
+3. Copie **Client ID** e **Client Secret**.
+
+## 2) Variáveis de ambiente
+
+1. Copie o arquivo `.env.local.example` para `.env.local`.
+2. Preencha:
+	- `NEXTAUTH_URL=http://localhost:3000`
+	- `NEXTAUTH_SECRET=...`
+	- `GITHUB_ID`/`GITHUB_SECRET` e/ou `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`
+
+Se ao clicar em **Entrar** aparecer erro, quase sempre é porque faltou configurar `.env.local` com as credenciais do provedor (ou o redirect URI não bate).
+
+Para gerar um `NEXTAUTH_SECRET` forte:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 3) Rodar
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Abra `http://localhost:3000`.
 
-## Learn More
+## 4) O que testar (segurança)
 
-To learn more about Next.js, take a look at the following resources:
+1. Clique em **Entrar** e autentique no provedor.
+2. Acesse `/protected`.
+3. Clique em **Sair**.
+4. Tente acessar `/protected` novamente — deve redirecionar para `/`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Persistência local (simulada)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+O “banco local” é um JSON em `data/users.json` (cria/atualiza usuário no callback `signIn`).
 
-## Deploy on Vercel
+## Arquitetura (arquivos principais)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/api/auth/[...nextauth]/route.ts`: endpoint do NextAuth (handshake)
+- `src/lib/auth.ts`: configuração + callbacks (`signIn`, `jwt`, `session`)
+- `src/lib/userStore.ts`: persistência local em JSON (upsert)
+- `src/components/LoginButton.tsx`: botão de login
+- `src/components/AuthHeader.tsx`: cabeçalho que usa `useSession` (foto/nome/id e sign out)
+- `src/app/protected/page.tsx`: rota sensível (protegida via `getServerSession`)
